@@ -23,15 +23,20 @@ public class JwtUtil {
     }
 
     // Generate JWT Token
-    public String generateToken(String email) {
+   public String generateToken(String email, String role) {
 
-        return Jwts.builder()
-                .subject(email)
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + EXPIRATION_TIME))
-                .signWith(getSecretKey())
-                .compact();
-    }
+    return Jwts.builder()
+            .subject(email)
+            .claim("role", role)
+            .issuedAt(new Date())
+            .expiration(new Date(System.currentTimeMillis() + EXPIRATION_TIME))
+            .signWith(getSecretKey())
+            .compact();
+}
+
+public String extractRole(String token) {
+    return getClaims(token).get("role", String.class);
+}
 
     // Extract email from token
     public String extractEmail(String token) {

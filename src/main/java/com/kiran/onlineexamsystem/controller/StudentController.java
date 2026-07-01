@@ -1,8 +1,11 @@
 package com.kiran.onlineexamsystem.controller;
 
 import com.kiran.onlineexamsystem.entity.Student;
+import com.kiran.onlineexamsystem.exception.InvalidCredentialsException;
 import com.kiran.onlineexamsystem.service.StudentService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,6 +20,7 @@ public class StudentController {
 
     @PostMapping
     public Student saveStudent(@RequestBody Student student) {
+        checkOwnershipOrAdmin(student.getEmail());
         return studentService.saveStudent(student);
     }
 
@@ -27,12 +31,25 @@ public class StudentController {
 
     @GetMapping("/{id}")
     public Optional<Student> getStudentById(@PathVariable Long id) {
-        return studentService.getStudentById(id);
+
+        Optional<Student> student = studentService.getStudentById(id);
+
+        if (student.isPresent()) {
+            checkOwnershipOrAdmin(student.get().getEmail());
+        }
+
+        return student;
     }
 
     @PutMapping("/{id}")
     public Student updateStudent(@PathVariable Long id,
                                  @RequestBody Student student) {
+
+        Student existingStudent = studentService.getStudentById(id)
+                .orElseThrow(() -> new RuntimeException("Student not found"));
+
+        checkOwnershipOrAdmin(existingStudent.getEmail());
+
         return studentService.updateStudent(id, student);
     }
 
@@ -40,5 +57,22 @@ public class StudentController {
     public String deleteStudent(@PathVariable Long id) {
         studentService.deleteStudent(id);
         return "Student deleted successfully!";
+    }
+
+    // Checks if the logged-in user matches the target email, or is an ADMIN
+    private void checkOwnershipOrAdmin(String targetEmail) {
+
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+        String loggedInEmail = authentication.getName();
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
+        boolean isSelf = loggedInEmail.equals(targetEmail);
+
+        if (!isAdmin && !isSelf) {
+            throw new InvalidCredentialsException("You are not allowed to access this resource");
+        }
     }
 }

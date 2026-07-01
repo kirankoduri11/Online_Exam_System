@@ -3,6 +3,7 @@ package com.kiran.onlineexamsystem.controller;
 import com.kiran.onlineexamsystem.dto.LoginRequest;
 import com.kiran.onlineexamsystem.dto.LoginResponse;
 import com.kiran.onlineexamsystem.entity.User;
+import com.kiran.onlineexamsystem.exception.InvalidCredentialsException;
 import com.kiran.onlineexamsystem.jwt.JwtUtil;
 import com.kiran.onlineexamsystem.repository.UserRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -28,13 +29,13 @@ public class AuthController {
     public LoginResponse login(@RequestBody LoginRequest request) {
 
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
 
-        if (passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            String token = jwtUtil.generateToken(user.getEmail());
-            return new LoginResponse(token);
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new InvalidCredentialsException("Invalid email or password");
         }
 
-        throw new RuntimeException("Invalid Password");
+       String token = jwtUtil.generateToken(user.getEmail(), user.getRole());
+        return new LoginResponse(token);
     }
 }

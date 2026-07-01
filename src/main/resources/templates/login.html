@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign In · Online Exam System</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="masthead">
+        <span class="eyebrow">Online Exam System</span>
+        <h1>Sign In</h1>
+      </div>
+
+      <div class="card">
+        <form id="loginForm">
+          <label for="email">Email</label>
+          <input
+            type="email"
+            id="email"
+            required
+            autocomplete="username"
+            placeholder="you@example.com"
+          />
+
+          <label for="password">Password</label>
+          <input
+            type="password"
+            id="password"
+            required
+            autocomplete="current-password"
+            placeholder="••••••••"
+          />
+
+          <button type="submit" class="btn-primary" id="submitBtn">
+            Sign In
+          </button>
+        </form>
+        <div class="msg" id="msg"></div>
+      </div>
+
+      <div class="foot-link">
+        New here? <a href="register.html">Create an account</a>
+      </div>
+    </div>
+
+    <script>
+      const API_BASE = "http://localhost:8080";
+
+      // If already logged in, go straight to the dashboard
+      if (localStorage.getItem("token")) {
+        window.location.href = "dashboard.html";
+      }
+
+      const form = document.getElementById("loginForm");
+      const msg = document.getElementById("msg");
+      const submitBtn = document.getElementById("submitBtn");
+
+      function showMsg(text, type) {
+        msg.textContent = text;
+        msg.className = "msg show " + type;
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        msg.className = "msg";
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Signing in…";
+
+        const email = document.getElementById("email").value.trim();
+        const password = document.getElementById("password").value;
+
+        try {
+          const res = await fetch(`${API_BASE}/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password }),
+          });
+
+          const data = await res.json().catch(() => ({}));
+
+          if (!res.ok) {
+            throw new Error(
+              data.error || data.message || `Login failed (${res.status})`,
+            );
+          }
+
+          // Decode the JWT payload (base64) to pull out email + role for display.
+          // This does not verify the signature — the server already did that;
+          // we're just reading the claims to know who's logged in.
+          const payload = JSON.parse(atob(data.token.split(".")[1]));
+
+          localStorage.setItem("token", data.token);
+          localStorage.setItem("email", payload.sub);
+          localStorage.setItem("role", payload.role);
+
+          showMsg("Signed in — redirecting…", "success");
+          setTimeout(() => (window.location.href = "dashboard.html"), 400);
+        } catch (err) {
+          showMsg(
+            err.message || "Something went wrong. Is the server running?",
+            "error",
+          );
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Sign In";
+        }
+      });
+    </script>
+  </body>
+</html>

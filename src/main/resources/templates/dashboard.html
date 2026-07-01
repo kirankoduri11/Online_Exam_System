@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard · Online Exam System</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="wrap wide">
+      <div class="topbar">
+        <div>
+          <span
+            class="eyebrow"
+            style="
+              display: block;
+              font-family: var(--font-mono);
+              font-size: 11px;
+              letter-spacing: 0.14em;
+              text-transform: uppercase;
+              color: var(--rubric);
+              margin-bottom: 4px;
+            "
+            >Online Exam System</span
+          >
+          <div class="section-title" style="margin: 0">Dashboard</div>
+        </div>
+        <div class="who">
+          <span class="email" id="whoEmail"></span>
+          <span class="stamp" id="whoRole">—</span>
+          <button class="btn-secondary" id="logoutBtn">Sign out</button>
+        </div>
+      </div>
+
+      <div id="msg" class="msg" style="margin-bottom: 20px"></div>
+
+      <!-- ADMIN: Users panel -->
+      <div class="panel" id="usersPanel" style="display: none">
+        <div class="section-title">Users</div>
+        <p class="section-sub">
+          Everyone registered in the system. Admin only.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="usersBody">
+            <tr class="empty-row">
+              <td colspan="5">Loading…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ADMIN: All students panel -->
+      <div class="panel" id="studentsAdminPanel" style="display: none">
+        <div class="section-title">Student Records</div>
+        <p class="section-sub">All student records. Admin only.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Course</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="studentsBody">
+            <tr class="empty-row">
+              <td colspan="5">Loading…</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="hint">Create a student record on someone's behalf:</div>
+        <div class="inline-form" style="margin-top: 8px">
+          <div class="field">
+            <label>Name</label>
+            <input type="text" id="newStudentName" placeholder="Full name" />
+          </div>
+          <div class="field">
+            <label>Email</label>
+            <input
+              type="email"
+              id="newStudentEmail"
+              placeholder="student@example.com"
+            />
+          </div>
+          <div class="field">
+            <label>Course</label>
+            <input type="text" id="newStudentCourse" placeholder="Course" />
+          </div>
+          <button id="createStudentBtn">Add record</button>
+        </div>
+      </div>
+
+      <!-- STUDENT: own record panel -->
+      <div class="panel" id="myRecordPanel" style="display: none">
+        <div class="section-title">My Student Record</div>
+        <p class="section-sub">You can view and edit only your own record.</p>
+
+        <div id="myRecordView"></div>
+
+        <div class="inline-form" style="margin-top: 16px">
+          <div class="field">
+            <label>Record ID</label>
+            <input type="number" id="myRecordId" placeholder="e.g. 2" />
+          </div>
+          <button id="loadRecordBtn">Load</button>
+        </div>
+        <div class="hint">
+          Don't know your record ID? Use "Create my record" below the first time
+          — it'll show your ID.
+        </div>
+
+        <div class="section-title" style="font-size: 16px; margin-top: 28px">
+          Create / Update My Record
+        </div>
+        <form id="myRecordForm" style="margin-top: 8px">
+          <label for="myName">Name</label>
+          <input type="text" id="myName" required />
+          <label for="myCourse">Course</label>
+          <input type="text" id="myCourse" required />
+          <button type="submit" class="btn-primary" id="saveRecordBtn">
+            Save Record
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      const API_BASE = "http://localhost:8080";
+      const token = localStorage.getItem("token");
+      const email = localStorage.getItem("email");
+      const role = localStorage.getItem("role");
+
+      if (!token) {
+        window.location.href = "login.html";
+      }
+
+      document.getElementById("whoEmail").textContent = email;
+      const roleEl = document.getElementById("whoRole");
+      roleEl.textContent = role;
+      if (role === "ADMIN") roleEl.classList.add("admin");
+
+      document.getElementById("logoutBtn").addEventListener("click", () => {
+        localStorage.removeItem("token");
+        localStorage.removeItem("email");
+        localStorage.removeItem("role");
+        window.location.href = "login.html";
+      });
+
+      const msgEl = document.getElementById("msg");
+      function showMsg(text, type) {
+        msgEl.textContent = text;
+        msgEl.className = "msg show " + type;
+        setTimeout(() => {
+          msgEl.className = "msg";
+        }, 4000);
+      }
+
+      async function api(path, options = {}) {
+        const res = await fetch(`${API_BASE}${path}`, {
+          ...options,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+            ...(options.headers || {}),
+          },
+        });
+
+        if (res.status === 401 || res.status === 403) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(
+            data.error || "You don't have permission to do that.",
+          );
+        }
+
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(
+            data.error || data.message || `Request failed (${res.status})`,
+          );
+        }
+
+        const text = await res.text();
+        try {
+          return JSON.parse(text);
+        } catch {
+          return text;
+        }
+      }
+
+      // ---------- ADMIN VIEW ----------
+      async function loadUsers() {
+        const tbody = document.getElementById("usersBody");
+        try {
+          const users = await api("/users");
+          if (!users.length) {
+            tbody.innerHTML = `<tr class="empty-row"><td colspan="5">No users yet.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = users
+            .map(
+              (u) => `
+          <tr>
+            <td>${u.id}</td>
+            <td>${escapeHtml(u.name)}</td>
+            <td>${escapeHtml(u.email)}</td>
+            <td>${u.role}</td>
+            <td class="row-actions">
+              <button class="btn-danger" onclick="deleteUser(${u.id})">Delete</button>
+            </td>
+          </tr>
+        `,
+            )
+            .join("");
+        } catch (err) {
+          tbody.innerHTML = `<tr class="empty-row"><td colspan="5">${escapeHtml(err.message)}</td></tr>`;
+        }
+      }
+
+      async function deleteUser(id) {
+        if (!confirm(`Delete user ${id}? This can't be undone.`)) return;
+        try {
+          await api(`/users/${id}`, { method: "DELETE" });
+          showMsg(`User ${id} deleted.`, "success");
+          loadUsers();
+        } catch (err) {
+          showMsg(err.message, "error");
+        }
+      }
+
+      async function loadAllStudents() {
+        const tbody = document.getElementById("studentsBody");
+        try {
+          const students = await api("/students");
+          if (!students.length) {
+            tbody.innerHTML = `<tr class="empty-row"><td colspan="5">No student records yet.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = students
+            .map(
+              (s) => `
+          <tr>
+            <td>${s.id}</td>
+            <td>${escapeHtml(s.name)}</td>
+            <td>${escapeHtml(s.email)}</td>
+            <td>${escapeHtml(s.course || "")}</td>
+            <td class="row-actions">
+              <button class="btn-danger" onclick="deleteStudent(${s.id})">Delete</button>
+            </td>
+          </tr>
+        `,
+            )
+            .join("");
+        } catch (err) {
+          tbody.innerHTML = `<tr class="empty-row"><td colspan="5">${escapeHtml(err.message)}</td></tr>`;
+        }
+      }
+
+      async function deleteStudent(id) {
+        if (!confirm(`Delete student record ${id}? This can't be undone.`))
+          return;
+        try {
+          await api(`/students/${id}`, { method: "DELETE" });
+          showMsg(`Student record ${id} deleted.`, "success");
+          loadAllStudents();
+        } catch (err) {
+          showMsg(err.message, "error");
+        }
+      }
+
+      document
+        .getElementById("createStudentBtn")
+        .addEventListener("click", async () => {
+          const body = {
+            name: document.getElementById("newStudentName").value.trim(),
+            email: document.getElementById("newStudentEmail").value.trim(),
+            course: document.getElementById("newStudentCourse").value.trim(),
+          };
+          if (!body.name || !body.email) {
+            showMsg("Name and email are required.", "error");
+            return;
+          }
+          try {
+            const created = await api("/students", {
+              method: "POST",
+              body: JSON.stringify(body),
+            });
+            showMsg(`Record created — id ${created.id}.`, "success");
+            document.getElementById("newStudentName").value = "";
+            document.getElementById("newStudentEmail").value = "";
+            document.getElementById("newStudentCourse").value = "";
+            loadAllStudents();
+          } catch (err) {
+            showMsg(err.message, "error");
+          }
+        });
+
+      // ---------- STUDENT VIEW ----------
+      function renderMyRecord(record) {
+        const view = document.getElementById("myRecordView");
+        if (!record) {
+          view.innerHTML = `<p class="section-sub">No record loaded yet.</p>`;
+          return;
+        }
+        view.innerHTML = `
+        <table>
+          <tbody>
+            <tr><th>ID</th><td>${record.id}</td></tr>
+            <tr><th>Name</th><td>${escapeHtml(record.name)}</td></tr>
+            <tr><th>Email</th><td>${escapeHtml(record.email)}</td></tr>
+            <tr><th>Course</th><td>${escapeHtml(record.course || "")}</td></tr>
+          </tbody>
+        </table>
+      `;
+        document.getElementById("myName").value = record.name || "";
+        document.getElementById("myCourse").value = record.course || "";
+        document.getElementById("myRecordId").value = record.id;
+        localStorage.setItem("myStudentId", record.id);
+      }
+
+      document
+        .getElementById("loadRecordBtn")
+        .addEventListener("click", async () => {
+          const id = document.getElementById("myRecordId").value;
+          if (!id) {
+            showMsg("Enter a record ID first.", "error");
+            return;
+          }
+          try {
+            const record = await api(`/students/${id}`);
+            renderMyRecord(record);
+          } catch (err) {
+            showMsg(err.message, "error");
+          }
+        });
+
+      document
+        .getElementById("myRecordForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const name = document.getElementById("myName").value.trim();
+          const course = document.getElementById("myCourse").value.trim();
+          const existingId =
+            localStorage.getItem("myStudentId") ||
+            document.getElementById("myRecordId").value;
+
+          try {
+            let record;
+            if (existingId) {
+              record = await api(`/students/${existingId}`, {
+                method: "PUT",
+                body: JSON.stringify({ name, email, course }),
+              });
+              showMsg("Record updated.", "success");
+            } else {
+              record = await api(`/students`, {
+                method: "POST",
+                body: JSON.stringify({ name, email, course }),
+              });
+              showMsg(`Record created — id ${record.id}.`, "success");
+            }
+            renderMyRecord(record);
+          } catch (err) {
+            showMsg(err.message, "error");
+          }
+        });
+
+      function escapeHtml(str) {
+        const div = document.createElement("div");
+        div.textContent = str ?? "";
+        return div.innerHTML;
+      }
+
+      // ---------- INIT ----------
+      if (role === "ADMIN") {
+        document.getElementById("usersPanel").style.display = "block";
+        document.getElementById("studentsAdminPanel").style.display = "block";
+        loadUsers();
+        loadAllStudents();
+      } else {
+        document.getElementById("myRecordPanel").style.display = "block";
+        const savedId = localStorage.getItem("myStudentId");
+        renderMyRecord(null);
+        if (savedId) {
+          document.getElementById("myRecordId").value = savedId;
+          api(`/students/${savedId}`)
+            .then(renderMyRecord)
+            .catch(() => {});
+        }
+      }
+    </script>
+  </body>
+</html>
